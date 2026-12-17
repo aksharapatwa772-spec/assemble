@@ -1,56 +1,99 @@
-# Welcome to your Expo app 👋
+# Assemble: AKSHARA PATWA
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Enrollment number:** 26113014
+**App built with:** React Native (Expo), Android APK
+**Server built with:** Node.js, Express (roster kept in memory for now, no database yet)
 
-## Get started
+> Status: this README is for Checkpoint 1. Roster download, offline marking and the unsent-marks queue are built. Sync, conflicts and student mode are **not built yet** and are marked as such below.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## 1. Run the server (one command)
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+**Needs:** Node.js 18 or newer (tested on Node 22) and npm.
 
 ```bash
-npm run reset-project
+cd server && npm install && npm start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+- Port: 8000 by default. To change it: `PORT=9000 npm start`
+- Roster CSV: `server/roster.csv` by default. To use another file: `ROSTER_PATH=/path/to/roster.csv npm start`
+- Data is stored in: nothing yet. The server only loads the roster into memory at startup. Storage for sessions and marks comes with sync.
+- How to wipe all data and start fresh: nothing to wipe yet. Stop the server and start it again.
 
-### Other setup steps
+Check it's up:
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+curl http://localhost:8000/health
+```
 
-## Learn more
+You should see `{"status":"ok"}`. `http://localhost:8000/roster` lists all 600 students.
 
-To learn more about developing your project with Expo, look at the following resources:
+## 2. Install the app
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- **APK (Android):** download it from the Releases page of this repository: sha256:2989b3dcb9e7007c3d92ee1fcab5f5796c499f5148c836dc6c1a741df68fdf6e. Open the file on the phone and tap Install. If the phone asks, allow installing from this source.
+- **Build it yourself:**
+  ```bash
+  npm install
+  npx eas-cli login
+  npx eas-cli build -p android --profile preview
+  ```
+  This needs a free Expo account. The build runs on Expo's servers and gives a download link for the APK.
+- **Quick look without installing (Expo Go):** `npm install`, then `npx expo start`, and scan the QR code with Expo Go.
 
-## Join the community
+**Pointing the app at the server:** the phone and the laptop must be on the **same Wi-Fi**. Find the laptop's address (Mac: `ipconfig getifaddr en0`, Windows: `ipconfig`, look for IPv4). In the app, type it into the address box under the buttons, for example `http://192.168.1.27:8000`. It is saved on the phone. No rebuild is needed.
 
-Join our community of developers creating universal apps.
+## 3. Try it in airplane mode
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+1. Start the server (section 1). Open the app and enter the server address.
+2. Tap **Download roster**. The line under the buttons shows `Students: 600`.
+3. Turn on **airplane mode**.
+4. Tap **P** (present) or **A** (absent) next to a few students. **Unsent marks** goes up with every tap. Tap **View unsent marks** to see the queue, newest first, each with its own number.
+5. **Force-stop** the app from system settings (Settings, Apps, Assemble, Force stop) and reopen it. The roster, the colored buttons and the unsent marks are all still there.
+6. Syncing the queue to the server: **not built yet.**
+7. Conflicts screen and student mode: **not built yet.**
+
+## 4. How it works
+
+**Where does the queue of unsent marks live, and why there?**
+In the phone's persistent storage (AsyncStorage), not in memory. Memory is erased when the operating system kills the app. Storage is a file on the phone that stays until the app is uninstalled.
+
+**What happens to the queue when the app is killed mid-sync?**
+Sync is not built yet. The plan: the app removes a mark from the queue only after the server's reply lists its `seq` as accepted, duplicate or rejected. If the app dies before that, the marks stay in the queue and are sent again, which is safe because the server ignores repeats.
+
+**How do `device_id` and `seq` work in your app? Where is the counter stored, and what stops it from repeating after a restart?**
+`device_id` is generated once, the first time the app opens, and saved. `seq` is a counter that goes up by one for each tap. Both are saved in the same stored object as the queue, written on every tap, so after a restart the counter continues from the saved number and never reuses one. The counter also lives in memory (a ref) and is updated immediately, so two very fast taps cannot get the same number.
+
+**How does the server make sure a repeated or half-sent upload never creates duplicates?**
+Not built yet. The plan: identify each mark by `(device_id, seq)` and ignore any pair already stored, and reject a request that is cut off or malformed without storing anything.
+
+**How does the server detect a conflict, and what does a student see before it is resolved?**
+Not built yet.
+
+**How does the roster stay smooth with 600 names?**
+The roster is saved on the phone after download, and the list uses `FlatList`, which draws only the rows that are on screen. Search filters the saved list in memory.
+
+## 5. Tricky uploads result
+
+Not run yet, because `/sessions` and `/sync` are not built.
+
+## 6. Brownie points attempted
+
+- [ ] Export to CSV
+- [ ] Student disputes
+- [ ] Reports with privacy
+- [ ] Clock drift setting
+- [ ] Self-marking with a rotating code
+
+None yet.
+
+## 7. Known issues and what I'd do next
+
+- Sync, conflicts, session registration and student mode are not built yet. That is the next work.
+- The server keeps nothing between restarts.
+- The roster CSV is read by splitting each line on commas, which is fine for the given file but would break on names containing commas.
+- The default server address in the app is my own test address. A new address must be typed in.
+
+## 8. AI tools and references
+
+I used Claude to plan the project, explain concepts and draft code, and I went through the code to understand it. Libraries: Expo, React Native, `@react-native-async-storage/async-storage`, Express.
