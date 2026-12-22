@@ -1,16 +1,26 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, Text, TextInput, FlatList, Button, Pressable, Modal, StyleSheet } from 'react-native';
+
 const DEFAULT_SERVER = 'http://192.168.1.27:8000';
+// Do NOT rename these keys: the old build saved the queue, roster and counter under them.
 const SERVER_KEY = 'assemble_server';
 const STATE_KEY = 'assemble_state';
 const ROSTER_KEY = 'assemble_roster';
+
+// The ONE place that lists the statuses. Add a line here and a new button appears.
+const STATUSES = [
+  { key: 'present', label: 'P', color: 'green' },
+  { key: 'absent', label: 'A', color: 'crimson' },
+  { key: 'late', label: 'L', color: 'darkorange' },
+] as const;
+type Status = (typeof STATUSES)[number]['key'];
 
 type Student = { enrollment_no: string; name: string; branch: string };
 type Mark = {
   seq: number;
   enrollment_no: string;
-  status: 'present' | 'absent';
+  status: Status;
   marked_at: string;
   marked_by: string;
 };
@@ -30,6 +40,7 @@ export default function Home() {
     (async () => {
       const sv = await AsyncStorage.getItem(SERVER_KEY);
       if (sv) setServer(sv);
+
       const r = await AsyncStorage.getItem(ROSTER_KEY);
       if (r) setStudents(JSON.parse(r));
 
@@ -37,6 +48,8 @@ export default function Home() {
       let state: Saved;
       if (s) {
         state = JSON.parse(s);
+        // Safety: the counter must never be lower than any mark already in the queue
+        state.seq = Math.max(state.seq, ...state.marks.map((m) => m.seq));
       } else {
         state = { deviceId: 'phone-' + Math.random().toString(36).slice(2, 10), seq: 0, marks: [] };
         await AsyncStorage.setItem(STATE_KEY, JSON.stringify(state));
@@ -50,7 +63,7 @@ export default function Home() {
     try {
       setMessage('Loading...');
       await AsyncStorage.setItem(SERVER_KEY, server.trim());
-      const res = await fetch(server.trim() + '/roster');     
+      const res = await fetch(server.trim() + '/roster');
       const data = await res.json();
       await AsyncStorage.setItem(ROSTER_KEY, JSON.stringify(data.students));
       setStudents(data.students);
@@ -60,7 +73,7 @@ export default function Home() {
     }
   }
 
-  function mark(enrollment_no: string, status: 'present' | 'absent') {
+  function mark(enrollment_no: string, status: Status) {
     const cur = stateRef.current;
     if (!cur) return;
     const seq = cur.seq + 1; // next number, never reused
@@ -121,21 +134,20 @@ export default function Home() {
                 <Text style={styles.name}>{item.name}</Text>
                 <Text>{item.enrollment_no} · {item.branch}</Text>
               </View>
-              <Pressable
-                style={[styles.btn, st === 'present' && styles.present]}
-                onPress={() => mark(item.enrollment_no, 'present')}>
-                <Text style={st === 'present' && styles.white}>P</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.btn, st === 'absent' && styles.absent]}
-                onPress={() => mark(item.enrollment_no, 'absent')}>
-                <Text style={st === 'absent' && styles.white}>A</Text>
-              </Pressable>
+              {STATUSES.map((s) => (
+                <Pressable
+                  key={s.key}
+                  style={[styles.btn, st === s.key && { backgroundColor: s.color, borderColor: s.color }]}
+                  onPress={() => mark(item.enrollment_no, s.key)}>
+                  <Text style={st === s.key && styles.white}>{s.label}</Text>
+                </Pressable>
+              ))}
             </View>
           );
         }}
       />
-            <Modal visible={showQueue} animationType="slide">
+
+      <Modal visible={showQueue} animationType="slide">
         <View style={styles.box}>
           <Text style={styles.title}>Unsent marks</Text>
           <Text style={styles.msg}>{saved?.marks.length ?? 0} waiting to sync</Text>
@@ -163,7 +175,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#eee' },
   name: { fontSize: 16, fontWeight: '600' },
   btn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#999', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
-  present: { backgroundColor: 'green', borderColor: 'green' },
-  absent: { backgroundColor: 'crimson', borderColor: 'crimson' },
   white: { color: 'white' },
 });
