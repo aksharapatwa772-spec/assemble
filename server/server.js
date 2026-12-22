@@ -35,6 +35,7 @@ function nowIso() {
 }
 
 // The ONE place that lists the allowed statuses.
+// To add a fourth status later, add it here (and in the app's STATUSES list).
 const STATUSES = ['present', 'absent', 'late'];
 
 function isStatus(s) {
@@ -120,7 +121,8 @@ function checkSyncBody(body) {
     if (!m || typeof m !== 'object') return 'every mark must be an object';
     if (!Number.isInteger(m.seq) || m.seq < 1) return 'seq must be an integer >= 1';
     if (typeof m.enrollment_no !== 'string') return 'enrollment_no must be a string';
-    if (typeof m.status !== 'string') return 'status must be a string';    if (m.marked_at !== undefined && typeof m.marked_at !== 'string') return 'marked_at must be a string';
+    if (typeof m.status !== 'string') return 'status must be a string';
+    if (m.marked_at !== undefined && typeof m.marked_at !== 'string') return 'marked_at must be a string';
     if (m.marked_by !== undefined && typeof m.marked_by !== 'string') return 'marked_by must be a string';
   }
   return null;
@@ -154,7 +156,9 @@ app.post('/sync', (req, res) => {
       // e.g. "excused": reject this one mark, the rest of the batch still goes through
       rejected.push({ seq: m.seq, reason: 'unknown status' });
       continue;
-    }      rejected.push({ seq: m.seq, reason: 'unknown enrollment_no' });
+    }
+    if (!rosterSet.has(m.enrollment_no)) {
+      rejected.push({ seq: m.seq, reason: 'unknown enrollment_no' });
       continue;
     }
 
@@ -212,7 +216,7 @@ app.post('/sessions/:id/conflicts/:enrollment_no/resolve', (req, res) => {
 
   const { status, resolved_by } = req.body || {};
   if (!isStatus(status)) {
-    return res.status(400).json({ error: 'status must be present or absent' });
+    return res.status(400).json({ error: 'status must be one of: ' + STATUSES.join(', ') });
   }
 
   // A resolution is final: only the first one is kept.
