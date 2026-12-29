@@ -97,3 +97,21 @@ None yet.
 ## 8. AI tools and references
 
 I used Claude to plan the project, explain concepts and draft code, and I went through the code to understand it. Libraries: Expo, React Native, `@react-native-async-storage/async-storage`, Express.
+## Change Request 01: Late
+
+**What changed.** The app and server now accept a third status, `late`.
+- server/server.js: added `late` to STATUSES. An unknown status such as `excused` is rejected for that one mark with the reason "unknown status". The rest of the upload is still accepted.
+- src/queue.ts: added `late` to STATUSES, so the L button appears.
+- src/api.ts: added the "Late" label to describeStatus.
+
+**Conflicts.** Late vs present and late vs absent are conflicts. Late vs late agrees. Old uploads with only present and absent still work.
+
+**Upgrade safety.**
+- Same package (com.assemble.attendance) and same EAS signing key, so Android installs the new build over the old one.
+- Storage keys are unchanged (assemble_state, assemble_roster, assemble_server).
+- normalizeState() upgrades old saved data without dropping marks. Old marks with no session_id get the default session. The seq counter becomes the larger of the saved counter and the highest queued seq, so it never goes backwards.
+- Tested in code: 18 checks cover legacy state, lost replies, taps during sync, two sessions and an unreachable server. The install-over test on a real Android phone is still to be done.
+
+**Server tests.** IMG's tricky_uploads.py --late: 24/24 passed.
+
+**What was awkward.** Three places must list the statuses (server, queue.ts, api.ts). Next time I would keep one shared list.
